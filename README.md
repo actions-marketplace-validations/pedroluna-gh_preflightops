@@ -7,7 +7,7 @@ PreflightOps is a pre-deployment risk assessment tool for SRE, DevOps, and Platf
 ## Try it in a pull request
 
 ```yaml
-- uses: pedroluna-gh/preflightops@v0.1.2
+- uses: pedroluna-gh/preflightops@v0.4.2
   with:
     services: services.yaml
     change: change.yaml
@@ -19,11 +19,11 @@ PreflightOps is a pre-deployment risk assessment tool for SRE, DevOps, and Platf
 ---
 
 
-It runs as a **Streamlit web app** for interactive reviews and as a **CLI / GitHub Action** for automated pull-request gates. No database, no login, no AI — the risk assessment runs entirely locally. Outbound calls happen only when you explicitly opt in to the [ServiceNow / Jira integrations](#opt-in-push-straight-into-servicenow--jira).
+It runs as a **Streamlit web app** for interactive reviews and as a **CLI / GitHub Action** for automated pull-request gates. No database, no login, no AI — the risk assessment runs entirely locally. Network access is limited to metadata-only PR filename discovery in the Action and explicit [ServiceNow / Jira integrations](#opt-in-push-straight-into-servicenow--jira).
 
 [![CI](https://github.com/pedroluna-gh/preflightops/actions/workflows/ci.yml/badge.svg)](https://github.com/pedroluna-gh/preflightops/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-3776ab?logo=python&logoColor=white)](#requirements)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](#requirements)
 
 ![PreflightOps web app](docs/screenshots/app-overview.png)
 
@@ -63,6 +63,9 @@ The goal is to help teams enter formal change approval with better context, clea
 - Incomplete monitoring plans and missing post-deploy validation
 - Risky Terraform signals: IAM/role changes, security groups, firewalls, DNS, KMS, database instances, public IP exposure, and `destroy` / `delete` actions
 - Risky Kubernetes signals: Ingress, Secret, NetworkPolicy, StatefulSet, LoadBalancer exposure, `replicas: 0`, and Deployments missing readiness / liveness probes
+- Structured Terraform JSON resource/action evidence and multi-document Kubernetes object parsing
+- Versioned policy packs for SaaS, fintech, ecommerce, healthcare, critical platforms, and lightweight startup governance
+- Offline Datadog, Grafana, Prometheus, Zabbix, and GCP Cloud Monitoring inventory validation
 
 ## Quick demo
 
@@ -117,8 +120,9 @@ pip install -e ".[app]"      # editable install with the web UI extras
 
 ### Requirements
 
-- Python 3.9+
-- Core dependency: `pyyaml`. The web UI extras add `streamlit` and `pandas`.
+- Python 3.11+
+- Core dependencies: `pyyaml` and `cryptography` (Ed25519 authenticated
+  evidence). The web UI extras add `streamlit` and `pandas`.
 
 ## Usage
 
@@ -137,45 +141,111 @@ preflightops \
   --services examples/services-critical-risk.yaml \
   --change examples/change-critical-risk.yaml \
   --terraform examples/terraform-critical.txt \
+  --terraform-json examples/tfplan.json \
   --k8s examples/k8s-risk.yaml \
+  --policy fintech \
+  --monitors examples/monitors.yaml \
+  --changed-files changed-files.json \
   --output report.md \
-  --json-output report.json
+  --json-output report.json \
+  --html-output report.html \
+  --github-comment-output pr-comment.md
 ```
 
 (The equivalent `python -m preflightops.cli ...` also works.)
 
-The CLI prints the score and level, writes a Markdown report to `--output` (and an optional JSON report to `--json-output`), and **exits with code `1` when the risk level is `CRITICAL`** (otherwise `0`) — so you can fail a pipeline on critical risk.
+The CLI prints the score and level, writes Markdown plus optional JSON, static
+HTML, and compact GitHub-comment reports, and **exits with code `1` when the risk
+level is `CRITICAL`** (otherwise `0`) — so you can fail a pipeline on critical
+risk. A newline/JSON `--changed-files` manifest records PR scope and safely
+auto-loads unambiguous structured Terraform plans and Kubernetes manifests.
+
+Structured inputs, policy packs, and the secrets-free observability inventory
+are documented in [`docs/POLICY_AND_EVIDENCE.md`](docs/POLICY_AND_EVIDENCE.md).
+
+### Governed policy and verified exceptions
+
+Enterprise Policy Bundle v2 adds signed, effective-dated, hierarchical rules
+for environment, service tier, normal/standard/emergency classification, and
+technical change type. Teams can lint, diff, and simulate a draft before an
+independent owner activates it. Mandatory controls cannot be weakened by an
+overlay and ambiguous precedence fails closed.
+
+Waiver Contract v1 verifies a scoped, expiring exception with separate
+requester/approver identities, evidence, compensating controls, and an Ed25519
+signature. A waiver never lowers the technical score or approves a change;
+ServiceNow/Jira and CAB remain authoritative. See
+[`docs/POLICY_GOVERNANCE_V2.md`](docs/POLICY_GOVERNANCE_V2.md).
+
+### Authenticated pre-CAB evidence
+
+Evidence Contract v2 signs the exact assessment and its repository, commit,
+workflow, policy digest and named input digests as an in-toto Statement inside a
+DSSE envelope. Verification is offline and machine-readable; it does not grant
+approval or modify the authoritative ServiceNow/Jira workflow.
+
+```bash
+preflightops evidence generate \
+  --assessment report.json \
+  --change change.yaml \
+  --policy policy.yaml \
+  --input services=services.yaml \
+  --input change=change.yaml \
+  --output evidence-v2.dsse.json \
+  --legacy-output evidence-v1.json
+
+preflightops evidence verify \
+  --evidence evidence-v2.dsse.json \
+  --public-key trusted-ed25519.pub.pem \
+  --expected-repository acme/payments-api \
+  --expected-commit "$GITHUB_SHA" \
+  --max-age-seconds 3600 \
+  --output verification.json
+```
+
+Private-key material comes from a protected PEM file or
+`PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY`; the GitHub Action never accepts it as an
+input. See [`docs/EVIDENCE_CONTRACT_V2.md`](docs/EVIDENCE_CONTRACT_V2.md) for
+trust distribution, dual-output migration, verification pins and rollback.
 
 ### GitHub Action (PR risk gate)
 
-PreflightOps ships with a ready-to-use workflow at [`.github/workflows/preflightops.yml`](.github/workflows/preflightops.yml). On every pull request it scores the change, posts the Markdown report as a PR comment (updated in place), uploads it as a build artifact, and **fails the check when the risk level is `CRITICAL`**.
+PreflightOps ships a composite Action that consuming repositories can configure
+as a pull-request gate. The workflow in
+[`.github/workflows/preflightops.yml`](.github/workflows/preflightops.yml) is a
+manually dispatched adoption example using the LOW, HIGH, and CRITICAL inputs
+shipped in `examples/`. Engineering quality gates run separately in
+`.github/workflows/ci.yml`.
+The complete pull-request workflow for consuming repositories is documented in
+[`docs/GITHUB_ACTION.md`](docs/GITHUB_ACTION.md).
 
-![PreflightOps pull request comment](docs/screenshots/github-pr-comment.png)
+A completed public example is available in
+[`pedroluna-gh/preflightops-demo` PR #1](https://github.com/pedroluna-gh/preflightops-demo/pull/1).
+It shows `v0.3.0` detecting the changed Terraform/Kubernetes inputs, returning
+`HIGH 75/100`, publishing the grouped bot comment, uploading all report formats,
+and passing the configured `CRITICAL` gate.
 
-Point the workflow at your input files via the `env` block at the top of the file:
+![PreflightOps v0.3.0 in a real pull request](docs/screenshots/preflightops-demo-pr.png)
+
+Run the manual source workflow and choose a scenario to inspect the result in
+the job summary. It has only `contents: read`; it does not comment on pull
+requests or write repository state.
+
+You can also call the bundled composite action directly with `uses:`. It detects
+changed PR filenames, infers relevant scanners, generates a compact comment,
+runs the assessment, and gates the job on `fail-on`. Add `html-output` for a
+self-contained CAB artifact or `ticket-output` for a copy/paste-ready change
+summary:
 
 ```yaml
-env:
-  PREFLIGHTOPS_INSTALL: "git+https://github.com/pedroluna-gh/preflightops.git@main"
-  PREFLIGHTOPS_SERVICES: services.yaml   # required: service catalog
-  PREFLIGHTOPS_CHANGE: change.yaml       # required: change request
-  PREFLIGHTOPS_TERRAFORM: tfplan.txt     # optional: Terraform plan/diff
-  PREFLIGHTOPS_K8S: k8s.yaml             # optional: Kubernetes manifest
-  PREFLIGHTOPS_REPORT: preflightops-report.md
-```
-
-Optional inputs are skipped automatically when the file is absent. The workflow needs `pull-requests: write` permission to post the comment (already declared in the example file).
-
-You can also call the bundled composite action directly with `uses:`. It sets up Python, installs PreflightOps, runs the assessment, and gates the job on `fail-on`. Add `ticket-output` to also generate a copy/paste-ready change summary — this stays fully offline:
-
-```yaml
-- uses: pedroluna-gh/preflightops@v0.1.2
+- uses: pedroluna-gh/preflightops@v0.4.2
   with:
     services: services.yaml
     change: change.yaml
     terraform: tfplan.txt
     k8s: k8s.yaml
     output: preflightops-report.md
+    html-output: preflightops-report.html
     ticket-output: preflightops-ticket.md
     fail-on: critical
 ```
@@ -231,8 +301,10 @@ never accepted on the command line or hard-coded.
 
 ```bash
 # Credentials via environment/secrets only — never on the command line.
-export SERVICENOW_USER=...        # ServiceNow
-export SERVICENOW_PASSWORD=...
+export SERVICENOW_TOKEN=...       # preferred OAuth bearer token
+# Or, for an isolated test user only:
+# export SERVICENOW_USER=...
+# export SERVICENOW_PASSWORD=...
 export JIRA_EMAIL=...             # Jira
 export JIRA_API_TOKEN=...
 export JIRA_PROJECT_KEY=OPS
@@ -265,37 +337,75 @@ working exactly as before. An integration misconfiguration (missing credentials,
 bad URL, API error) is reported to stderr and exits non-zero **without** touching
 the offline report paths.
 
+For controlled enterprise adoption, prefer enriching an existing Change and
+attaching evidence:
+
+```bash
+preflightops \
+  --services examples/services-high-risk.yaml \
+  --change examples/change-high-risk.yaml \
+  --output report.md \
+  --servicenow https://dev12345.service-now.com \
+  --servicenow-change CHG0030001 \
+  --servicenow-mapping examples/servicenow-field-map.yaml \
+  --servicenow-attach-evidence \
+  --servicenow-dry-run
+```
+
+Dry-run reads no credentials and makes no API calls. Remove
+`--servicenow-dry-run`, review the preview, and explicitly confirm to publish.
+An existing Change reference is fail-closed: PreflightOps never creates a
+replacement when that reference is missing. Every live write is read back and
+verified, while evidence attachments are deduplicated by semantic SHA-256.
+See [ServiceNow pre-change evidence integration](docs/SERVICENOW_INTEGRATION.md).
+
+The protected reference workflow validates the request, renders a credential-free
+preview, and publishes only after the `servicenow-demo` GitHub Environment is
+approved:
+
+![Protected ServiceNow evidence workflow](docs/screenshots/servicenow-protected-workflow.png)
+
+The run summary makes the governance boundary explicit: PreflightOps enriches and
+verifies an existing test Change, but cannot write approval, assignment, schedule,
+workflow state, or closure fields. A second identical controlled run also verified
+idempotency and attachment deduplication.
+
+![ServiceNow publication guardrails](docs/screenshots/servicenow-publication-guardrails.png)
+
 ### Opt-in: push from the GitHub Action
 
-The composite action can run the same opt-in push, so the ServiceNow
-`change_request` and/or Jira issue is created or updated as part of the
-pull-request check.
+The composite action can run the same opt-in push. ServiceNow publication should
+be separated from pull-request assessment and placed behind a protected GitHub
+Environment; the included `ServiceNow pre-change evidence demo` workflow is the
+reference implementation.
 
 It stays **off by default**: the Action behaves exactly as it does today until
 you pass a non-secret `servicenow` and/or `jira` URL as an action input. Because
 a CI runner has no interactive terminal, set `assume-yes: true` to waive the
-confirmation prompt. Provide the credentials as **GitHub repository secrets**
-(Settings → Secrets and variables → Actions) through the job's `env` block — never
-on the command line:
+confirmation prompt. Provide credentials as **environment-scoped secrets**, never
+on the command line. The example below is the lower-level Action contract;
+prefer the protected manual workflow for real publication:
 
 ```yaml
 jobs:
   risk-review:
     runs-on: ubuntu-latest
     env:
-      SERVICENOW_USER: ${{ secrets.SERVICENOW_USER }}
-      SERVICENOW_PASSWORD: ${{ secrets.SERVICENOW_PASSWORD }}
+      SERVICENOW_TOKEN: ${{ secrets.SERVICENOW_TOKEN }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
       JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pedroluna-gh/preflightops@v0.1.2
+      - uses: pedroluna-gh/preflightops@v0.4.2
         with:
           services: services.yaml
           change: change.yaml
           ticket-output: preflightops-ticket.md
           servicenow: https://dev12345.service-now.com  # enables --servicenow
+          servicenow-change: CHG0030001
+          servicenow-mapping: examples/servicenow-field-map.yaml
+          servicenow-attach-evidence: true
           jira: https://example.atlassian.net           # enables --jira
           assume-yes: true
 ```
@@ -304,8 +414,9 @@ The secrets above map to the environment variables the CLI reads:
 
 | Secret | Used by | Required |
 | --- | --- | --- |
-| `SERVICENOW_USER` | ServiceNow | when the `servicenow` input is set |
-| `SERVICENOW_PASSWORD` | ServiceNow | when the `servicenow` input is set |
+| `SERVICENOW_TOKEN` | ServiceNow | preferred bearer authentication |
+| `SERVICENOW_USER` | ServiceNow | test-only alternative when no bearer token is set |
+| `SERVICENOW_PASSWORD` | ServiceNow | test-only alternative when no bearer token is set |
 | `JIRA_EMAIL` | Jira | when the `jira` input is set |
 | `JIRA_API_TOKEN` | Jira | when the `jira` input is set |
 | `JIRA_PROJECT_KEY` | Jira | when the `jira` input is set |
@@ -327,7 +438,7 @@ instance/base URL and the create-or-update action, tick the confirmation
 checkbox, and only then does the **Send** button become enabled.
 
 As with the CLI, credentials are read from the environment only (the same
-`SERVICENOW_USER` / `SERVICENOW_PASSWORD` and `JIRA_EMAIL` / `JIRA_API_TOKEN` /
+`SERVICENOW_TOKEN` or `SERVICENOW_USER` / `SERVICENOW_PASSWORD`, and `JIRA_EMAIL` / `JIRA_API_TOKEN` /
 `JIRA_PROJECT_KEY` variables). The send controls stay hidden — with guidance on
 which variables to set — until the integration is configured, so the app makes
 no outbound network calls unless you opt in.
@@ -401,7 +512,8 @@ preflightops/
 │   └── cli.py                 # Command-line entry point (exit 1 on CRITICAL)
 ├── examples/                  # Example YAML / text inputs for each scenario
 ├── tests/                     # pytest suite (engine, validators, scanners, CLI, UI)
-├── .github/workflows/         # Ready-to-use PR risk-gate Action
+├── .github/workflows/         # Mandatory CI + manual adoption example
+├── scripts/                   # Reproducible packaging smoke checks
 ├── pyproject.toml             # Packaging + console script + optional extras
 └── requirements.txt           # Editable install for local development
 ```
@@ -411,11 +523,19 @@ preflightops/
 PreflightOps ships with a `pytest` suite covering the risk-engine rules, the rollback/monitoring/validation validators, the Terraform/Kubernetes scanners (including the readiness/liveness probe checks), the CLI and report generators, the web UI, and the documented LOW / HIGH / CRITICAL scenarios.
 
 ```bash
-pip install -r requirements.txt
-pytest
+uv sync --locked --all-extras --group quality
+uv run pytest
 ```
 
-Run from the `preflightops/` directory. Tests live under `tests/`.
+Run from the `preflightops/` directory. Tests live under `tests/`; all mandatory
+local commands are documented in [`docs/QUALITY_GATES.md`](docs/QUALITY_GATES.md).
+
+## Public contracts and compatibility
+
+Machine-readable schemas live under [`schemas/`](schemas/). The CLI, Python API,
+Action, exit codes, reports, and offline/integration behavior are inventoried in
+[`docs/CONTRACTS.md`](docs/CONTRACTS.md). Compatibility and deprecation rules are
+defined in [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
 ## Contributing
 
@@ -424,14 +544,29 @@ Contributions are welcome — bug reports, new risk rules, scanner signals, and 
 1. Fork the repo and create a feature branch.
 2. Make your change and **add or update tests** under `tests/`.
 3. Run `pytest` and make sure the full suite passes.
-4. Keep the project's constraints intact: **no database, no login, no AI, and no network calls by default** — the only outbound calls are the explicitly opt-in ServiceNow / Jira integrations.
+4. Keep the project's constraints intact: **no database, no login, no AI, and an offline assessment core**. Network access is limited to explicit ServiceNow/Jira integrations and the Action's bounded GitHub PR filename discovery.
 5. Open a pull request with a clear description of the change and the risk it addresses.
 
 New risk rules should be transparent and explainable: a stable rule id, a severity, a point value, and a human-readable description. Please open an issue first for larger changes so we can align on direction.
 
 ## Security
 
-PreflightOps is **offline by default**: the risk assessment makes no outbound network calls, stores no data, and requires no credentials. Your service catalogs, change requests, Terraform plans, and Kubernetes manifests never leave your machine or CI runner — unless you explicitly enable the opt-in ServiceNow / Jira integrations, which send the generated change summary to the instance/base URL you configure using credentials read from the environment only.
+Enterprise adoption and release governance are defined in
+[`docs/ENTERPRISE_GOVERNANCE.md`](docs/ENTERPRISE_GOVERNANCE.md), with the
+corresponding [`threat model`](docs/THREAT_MODEL.md),
+[`data-governance policy`](docs/DATA_GOVERNANCE.md),
+[`Definition of Done`](docs/ENTERPRISE_DOD.md), and
+[`release-management runbook`](docs/RELEASE_MANAGEMENT.md). These controls keep
+PreflightOps in the evidence-assurance role: ServiceNow, Jira and the CAB remain
+authoritative for workflow and approval.
+
+PreflightOps' **risk assessment is offline by default**: it makes no outbound
+network calls, stores no data, and requires no credentials. Your service
+catalogs, change requests, Terraform plans, and Kubernetes manifests never leave
+your machine or CI runner unless you explicitly enable ServiceNow/Jira. In a PR
+workflow, automatic scope detection separately reads only filename/status
+metadata from GitHub using the run-scoped token; disable it with
+`auto-detect-changes: false` for a fully offline Action run.
 
 - Treat any input you paste as sensitive — Terraform plans and Kubernetes manifests can contain infrastructure details. The bundled examples use placeholder data only.
 - PreflightOps is a **decision-support aid, not a security boundary.** It surfaces risk signals to inform human review; it does not guarantee a change is safe.
@@ -442,11 +577,10 @@ PreflightOps is **offline by default**: the risk assessment makes no outbound ne
 - Copy/paste ServiceNow/Jira-ready change ticket summary (`--ticket-output`) — **available now**
 - Opt-in ServiceNow API integration and Jira API integration (`--servicenow` / `--jira`), from the CLI, GitHub Action, and web app — **available now**
 - Configurable / custom ticket templates (`--ticket-template`) — **available now**
-- Real Terraform plan JSON parser
-- Real Kubernetes YAML object parser
+- Compact GitHub PR comments and changed-file scanner inference — **available now**
+- Static HTML dashboard export (`--html-output`) — **available now**
+- Live provider adapters layered on the offline observability evidence contract
 - PagerDuty / Opsgenie incident-history connector
-- Datadog / Grafana dashboard link validation
-- Static HTML dashboard export
 - Policy-as-code approval workflows
 
 ## Suggested GitHub topics

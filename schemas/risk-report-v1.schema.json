@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pedroluna-gh/preflightops/schemas/risk-report-v1.schema.json",
+  "title": "PreflightOps JSON Risk Report v1",
+  "type": "object",
+  "required": [
+    "service",
+    "environment",
+    "change_type",
+    "risk_score",
+    "risk_level",
+    "recommendation",
+    "triggered_rules",
+    "missing_controls",
+    "business_impact",
+    "score_breakdown",
+    "preflightops_version",
+    "policy_pack",
+    "monitor_validation"
+  ],
+  "properties": {
+    "service": {"type": "string"},
+    "environment": {"type": "string"},
+    "change_type": {"type": "string"},
+    "risk_score": {"type": "integer", "minimum": 0, "maximum": 100},
+    "risk_level": {"enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]},
+    "recommendation": {"type": "string"},
+    "triggered_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "description", "severity", "score", "source"],
+        "properties": {
+          "id": {"type": "string"},
+          "description": {"type": "string"},
+          "severity": {"enum": ["low", "medium", "high", "critical"]},
+          "score": {"type": "integer", "minimum": 0},
+          "source": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "missing_controls": {"type": "array", "items": {"type": "string"}},
+    "business_impact": {"type": "string"},
+    "score_breakdown": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "score", "share_percent", "count"],
+        "properties": {
+          "source": {"type": "string"},
+          "score": {"type": "integer", "minimum": 0},
+          "share_percent": {"type": "number", "minimum": 0, "maximum": 100},
+          "count": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": true
+      }
+    },
+    "preflightops_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"},
+    "policy_pack": {
+      "type": "object",
+      "required": ["version", "name"],
+      "properties": {
+        "version": {"type": "string"},
+        "name": {"type": "string"},
+        "owner": {"type": ["string", "null"]},
+        "digest": {"type": ["string", "null"]},
+        "lineage": {"type": "array", "items": {"type": "string"}},
+        "failure_modes": {"type": "object"},
+        "context": {"type": "object"},
+        "effective_from": {"type": ["string", "null"]},
+        "expires_at": {"type": ["string", "null"]},
+        "verified_key_id": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "decision_record": {
+      "type": "object",
+      "required": ["technical_recommendation", "verified_exception_count", "human_decision", "automatic_approval"],
+      "properties": {
+        "technical_recommendation": {"type": "object"},
+        "verified_exception_count": {"type": "integer", "minimum": 0},
+        "human_decision": {
+          "type": "object",
+          "required": ["status", "authority"],
+          "properties": {
+            "status": {"const": "not_recorded"},
+            "authority": {"const": "external_cab_or_change_management"}
+          },
+          "additionalProperties": false
+        },
+        "automatic_approval": {"const": false}
+      },
+      "additionalProperties": true
+    },
+    "verified_waivers": {"type": "array", "items": {"type": "object"}},
+    "monitor_validation": {
+      "type": "object",
+      "required": ["status", "dashboard_count", "valid_dashboard_count", "inventory_monitor_count", "enabled_monitor_count", "referenced_monitor_ids", "providers"],
+      "properties": {
+        "status": {"enum": ["pass", "fail"]},
+        "dashboard_count": {"type": "integer", "minimum": 0},
+        "valid_dashboard_count": {"type": "integer", "minimum": 0},
+        "inventory_monitor_count": {"type": "integer", "minimum": 0},
+        "enabled_monitor_count": {"type": "integer", "minimum": 0},
+        "referenced_monitor_ids": {"type": "array", "items": {"type": "string"}},
+        "providers": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "change_scope": {
+      "type": "object",
+      "required": ["changed_file_count", "scanners", "categories", "auto_inputs", "warnings", "selected_inputs"],
+      "properties": {
+        "changed_file_count": {"type": "integer", "minimum": 0},
+        "scanners": {
+          "type": "array",
+          "items": {"enum": ["terraform", "kubernetes", "service-catalog", "change-request"]},
+          "uniqueItems": true
+        },
+        "categories": {"type": "object"},
+        "auto_inputs": {"type": "object"},
+        "selected_inputs": {"type": "object"},
+        "warnings": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

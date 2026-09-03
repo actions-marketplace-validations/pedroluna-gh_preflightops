@@ -2,13 +2,27 @@
 
 PreflightOps can run as a pull-request risk gate.
 
+For a working, public reference, see
+[`pedroluna-gh/preflightops-demo`](https://github.com/pedroluna-gh/preflightops-demo)
+and its completed
+[`HIGH 75/100` example PR](https://github.com/pedroluna-gh/preflightops-demo/pull/1).
+The demo is pinned to `v0.3.0`, publishes an idempotent bot comment, uploads
+Markdown/JSON/HTML artifacts, and creates no cloud or ITSM resources.
+
+The workflow bundled in this source repository is intentionally manual and uses
+the LOW, HIGH and CRITICAL examples shipped under `examples/`. Mandatory source
+quality checks run independently in `ci.yml`. Copy the pull-request example
+below into a consuming repository, or invoke the composite action directly.
+
 It can:
 
 - read a service catalog;
 - read a change request;
 - optionally scan a Terraform plan;
 - optionally scan Kubernetes manifests;
+- detect pull-request filenames and infer Terraform/Kubernetes scanner scope;
 - generate a Markdown report;
+- generate a compact PR comment and optional static HTML report;
 - upload the report as an artifact;
 - comment the report on the pull request;
 - fail the workflow when risk is `CRITICAL`.
@@ -49,6 +63,7 @@ jobs:
       PREFLIGHTOPS_TERRAFORM: tfplan.txt
       PREFLIGHTOPS_K8S: k8s.yaml
       PREFLIGHTOPS_REPORT: preflightops-report.md
+      PREFLIGHTOPS_COMMENT: preflightops-comment.md
 
     steps:
       - name: Checkout repository
@@ -77,7 +92,7 @@ jobs:
             args+=(--k8s "$PREFLIGHTOPS_K8S")
           fi
 
-          args+=(--output "$PREFLIGHTOPS_REPORT")
+          args+=(--output "$PREFLIGHTOPS_REPORT" --github-comment-output "$PREFLIGHTOPS_COMMENT")
 
           set +e
           preflightops "${args[@]}"
@@ -88,7 +103,7 @@ jobs:
 
       - name: Upload risk report
         if: always() && hashFiles(env.PREFLIGHTOPS_REPORT) != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: preflightops-report
           path: ${{ env.PREFLIGHTOPS_REPORT }}
@@ -100,7 +115,7 @@ jobs:
           script: |
             const fs = require('fs');
             const marker = '<!-- preflightops-report -->';
-            const body = `${marker}\n` + fs.readFileSync(process.env.PREFLIGHTOPS_REPORT, 'utf8');
+            const body = fs.readFileSync(process.env.PREFLIGHTOPS_COMMENT, 'utf8');
 
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
@@ -154,12 +169,31 @@ assessment, and gates the job on `fail-on`.
 | `services` | yes | — | Path to the service catalog YAML file. |
 | `change` | yes | — | Path to the change request YAML file. |
 | `terraform` | no | `""` | Optional Terraform plan/diff text file. |
+| `terraform-json` | no | `""` | Optional structured `terraform show -json` plan. |
 | `k8s` | no | `""` | Optional Kubernetes manifest YAML file. |
+| `policy` | no | `""` | Built-in policy pack name or policy YAML path. |
+| `policy-public-key` | Policy v2 only | `""` | Trusted Ed25519 public-key file for an active Policy Bundle v2. |
+| `waiver` | no | `""` | Signed Waiver Contract v1 file; records an exception without lowering risk or approving. |
+| `waiver-public-key` | Waiver only | `""` | Trusted Ed25519 waiver public-key file. |
+| `monitors` | no | `""` | Optional offline monitor inventory YAML path. |
+| `changed-files` | no | `""` | Optional newline/JSON file manifest; auto-detected in PR runs when blank. |
+| `auto-detect-changes` | no | `true` | Fetch PR filenames and infer scanner scope. |
 | `output` | no | `preflightops-report.md` | Path to write the Markdown report. |
 | `json-output` | no | `preflightops-report.json` | Path to write the JSON report. |
+| `evidence-v2-output` | no | `""` | Signed DSSE Evidence Contract v2 path; requires the protected `PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY` environment secret. |
+| `evidence-v1-output` | no | `""` | Optional compatibility v1 output emitted beside v2. |
+| `evidence-data-classification` | no | `internal` | `public`, `internal`, `confidential`, or `restricted`. |
+| `html-output` | no | `""` | Optional dependency-free static HTML report path. |
+| `github-comment-output` | no | `preflightops-comment.md` | Compact PR comment Markdown path. |
+| `full-report-url` | no | current run | Optional HTTP(S) workflow/artifact link. |
 | `ticket-output` | no | `""` | Optional path to write a ServiceNow/Jira-ready change ticket summary. |
 | `ticket-template` | no | `""` | Optional path to a YAML or JSON ticket template. |
 | `servicenow` | no | `""` | Optional ServiceNow instance URL for opt-in live ticket push. |
+| `servicenow-mapping` | no | `""` | Optional versioned evidence-field mapping YAML/JSON. |
+| `servicenow-change` | no | `""` | Existing Change number/sys_id; missing records fail closed. |
+| `servicenow-attach-evidence` | no | `false` | Attach and deduplicate the JSON evidence package. |
+| `servicenow-dry-run` | no | `false` | Render a validated preview with no credentials or network. |
+| `servicenow-preview-output` | no | `servicenow-preview.json` | Path for the dry-run payload. |
 | `jira` | no | `""` | Optional Jira base URL for opt-in live ticket push. |
 | `assume-yes` | no | `"false"` | Skip confirmation prompts for an explicitly requested live push. |
 | `fail-on` | no | `critical` | Minimum risk level that fails the action: `none`, `low`, `medium`, `high`, `critical`. |
@@ -167,9 +201,78 @@ assessment, and gates the job on `fail-on`.
 
 ### Outputs
 
-`risk-level`, `risk-score`, `report-path`, `json-report-path`, and `ticket-path`
-(the path of the generated ticket summary, empty when `ticket-output` was not
-set).
+`risk-level`, `risk-score`, `report-path`, `json-report-path`, `ticket-path`,
+`html-report-path`, `github-comment-path`, `changed-files-path`, and
+`scanner-scope` (a comma-separated list such as `terraform,kubernetes`), and
+`servicenow-preview-path`, `evidence-v2-path`, and `evidence-v1-path`.
+
+### Authenticated evidence output
+
+Evidence v2 is opt-in. Put the Ed25519 private PEM in a protected environment
+secret and expose it as `PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY`. The Action does not
+accept key material as an input or command-line argument.
+
+```yaml
+jobs:
+  evidence:
+    environment: preflightops-evidence
+    env:
+      PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY: ${{ secrets.PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pedroluna-gh/preflightops@v0.6.0
+        with:
+          services: services.yaml
+          change: change.yaml
+          policy: policy.yaml
+          json-output: assessment.json
+          evidence-v2-output: evidence-v2.dsse.json
+          evidence-v1-output: evidence-v1.json
+          evidence-data-classification: internal
+```
+
+Upload both outputs during the migration window. Verify v2 in a separate trust
+boundary with the public key and the expected repository, commit, workflow,
+policy digest and relevant inputs. Full guidance is in
+[`EVIDENCE_CONTRACT_V2.md`](EVIDENCE_CONTRACT_V2.md).
+
+### Automatic pull-request scope detection
+
+In a `pull_request` workflow, the composite action retrieves only each changed
+file's `filename` and `status` through GitHub's paginated REST API. Add the
+minimum permissions needed by detection and commenting:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+```
+
+`pull-requests: read` is sufficient when the workflow only generates artifacts.
+Detection is bounded, never downloads patches, and never logs the token. If the
+API is unavailable, the action emits a warning and continues with explicit
+`terraform`, `terraform-json`, and `k8s` inputs. Set `auto-detect-changes: false`
+to disable the network read, or provide `changed-files` for an entirely offline
+manifest-driven run.
+
+Changed `.tf` files identify Terraform scope but are not treated as plan
+evidence. For resource-level findings, commit or generate a structured
+`terraform show -json` artifact and pass `terraform-json`. An unambiguous changed
+Terraform JSON plan and valid Kubernetes manifests are loaded automatically;
+multiple Terraform plans require an explicit selection.
+
+### Compact comment and static HTML
+
+The action writes `preflightops-comment.md` by default. It contains the risk
+level near the top, a compact summary table, grouped findings, and the top three
+actions. A consuming workflow can idempotently create/update the marked comment
+using the `actions/github-script` example above. The action itself does not
+silently mutate the pull request.
+
+Set `html-output: preflightops-report.html` to create a self-contained report
+for CAB reviewers. It has no JavaScript, remote CSS, fonts, or runtime
+dependencies and can be uploaded with `actions/upload-artifact` alongside the
+Markdown and JSON reports.
 
 ### Safe example (offline ticket summary)
 
@@ -177,7 +280,7 @@ This stays fully offline — it generates the report and a copy/paste-ready chan
 ticket summary, with no outbound calls:
 
 ```yaml
-- uses: pedroluna-gh/preflightops@v0.1.2
+- uses: pedroluna-gh/preflightops@v0.4.2
   with:
     services: services.yaml
     change: change.yaml
@@ -186,35 +289,42 @@ ticket summary, with no outbound calls:
     output: preflightops-report.md
     json-output: preflightops-report.json
     ticket-output: preflightops-ticket.md
+    auto-detect-changes: false
     fail-on: critical
 ```
 
 ### Advanced example (opt-in live ServiceNow / Jira push)
 
-Live push is **opt-in** and should only be enabled in trusted workflows.
-Pass the non-secret instance/base URL as an input, and provide credentials as
-GitHub Actions secrets through the job's `env` block — never inline. Set
-`assume-yes: true` because a CI runner has no interactive terminal to confirm the
-push:
+Live push is **opt-in** and should only be enabled in trusted workflows. The
+repository includes `.github/workflows/servicenow-demo.yml`, which separates a
+network-free preview from an environment-protected live publication. It requires
+an existing Change reference and explicit acknowledgement that ServiceNow/CAB
+retain approval authority.
+
+At the lower-level Action interface, pass the non-secret instance URL as an
+input and provide credentials as environment-scoped secrets — never inline. Set
+`assume-yes: true` because a CI runner has no interactive terminal:
 
 ```yaml
 jobs:
   risk-review:
     runs-on: ubuntu-latest
     env:
-      SERVICENOW_USER: ${{ secrets.SERVICENOW_USER }}
-      SERVICENOW_PASSWORD: ${{ secrets.SERVICENOW_PASSWORD }}
+      SERVICENOW_TOKEN: ${{ secrets.SERVICENOW_TOKEN }}
       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
       JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
       JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pedroluna-gh/preflightops@v0.1.2
+      - uses: pedroluna-gh/preflightops@v0.4.2
         with:
           services: services.yaml
           change: change.yaml
           ticket-output: preflightops-ticket.md
           servicenow: https://example.service-now.com
+          servicenow-change: CHG0030001
+          servicenow-mapping: examples/servicenow-field-map.yaml
+          servicenow-attach-evidence: true
           jira: https://example.atlassian.net
           assume-yes: true
 ```

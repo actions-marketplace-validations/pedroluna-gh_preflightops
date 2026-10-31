@@ -11,8 +11,9 @@ suggest or upvote an item.
 
 ## Recently completed for v0.4
 
-- Structured Terraform JSON plan parsing with resource/action evidence.
-- Structured multi-document Kubernetes object and container validation.
+- Bounded Terraform JSON 1.x parsing with sensitive-safe resource/action evidence.
+- Bounded, fail-closed multi-document Kubernetes object and container
+  validation with Secret-safe field evidence and an explicit legacy adapter.
 - Versioned, customizable policy packs and risk weights.
 - Secrets-free observability inventory validation for major providers.
 - GitHub PR changed-file detection and scanner-scope inference.
@@ -69,7 +70,7 @@ and never becomes the CAB or ITSM workflow authority.
 
 ## v0.2 — Structured change evidence
 
-- Parse `terraform show -json` plan output instead of keyword matching.
+- Parse `terraform show -json` plan output explicitly; retain keyword matching only as deprecated legacy input.
 - Distinguish create / update / delete / replace per resource.
 - Map provider resource types to risk weights.
 - Parse Kubernetes manifests as objects (multi-document YAML).
@@ -93,6 +94,22 @@ and never becomes the CAB or ITSM workflow authority.
   the integration's writable contract.
 - Attach structured evidence and verify both records and attachments.
 - Support a network-free preview and environment-protected live demo.
+
+## v0.5 — ServiceNow enterprise adapter v2 (implemented, unreleased)
+
+- Default to enriching an existing Change by number/sys_id.
+- Use an instance-side Evidence Gateway with field allowlist, unique delivery
+  key and atomic concurrency control for production.
+- Keep direct Change Management API for sandbox/pilot and Table API as a legacy
+  read-only rollback path.
+- Gate optional draft creation on an explicitly allowed change model and a
+  separate enterprise policy decision.
+
+The strict public Python API, schemas, deterministic preview, hardened network/auth
+layer and mocked execution/reconciliation tests are implemented. Instance-side Gateway,
+ACL/index deployment and authorized sandbox ATF/E2E remain customer environment gates,
+not repository runtime work. See the [enterprise golden path](SERVICENOW_ENTERPRISE_GOLDEN_PATH.md)
+and [runbook](SERVICENOW_ENTERPRISE_RUNBOOK.md).
 
 ## Next — Policy governance and verified exceptions (implemented, unreleased)
 

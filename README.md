@@ -63,9 +63,13 @@ The goal is to help teams enter formal change approval with better context, clea
 - Incomplete monitoring plans and missing post-deploy validation
 - Risky Terraform signals: IAM/role changes, security groups, firewalls, DNS, KMS, database instances, public IP exposure, and `destroy` / `delete` actions
 - Risky Kubernetes signals: Ingress, Secret, NetworkPolicy, StatefulSet, LoadBalancer exposure, `replicas: 0`, and Deployments missing readiness / liveness probes
-- Structured Terraform JSON resource/action evidence and multi-document Kubernetes object parsing
+- Bounded Terraform JSON 1.x resource/action evidence with sensitive-value masking, plus fail-closed multi-document Kubernetes parsing with per-object/field evidence and Secret sanitization
 - Versioned policy packs for SaaS, fintech, ecommerce, healthcare, critical platforms, and lightweight startup governance
 - Offline Datadog, Grafana, Prometheus, Zabbix, and GCP Cloud Monitoring inventory validation
+- Structured semantic validation of rollback, monitoring, and validation plans,
+  with explicit PASS/FAIL/UNKNOWN/ERROR/N/A, confidence components, and expiry
+- Canonical Assessment Report v1 JSON plus bounded Markdown, PR and ticket views
+  that keep risk, confidence, technical recommendation and human approval separate
 
 ## Quick demo
 
@@ -89,6 +93,21 @@ preflightops \
   --change examples/change-high-risk.yaml \
   --output report.md
 ```
+
+Render an existing Assessment Contract v1 into additive auditable outputs without
+network calls or replacing legacy reports:
+
+```bash
+preflightops report render \
+  --assessment assessment-v1.json \
+  --json-output assessment-report-v1.json \
+  --markdown-output assessment-report-v1.md \
+  --pr-summary-output assessment-pr-summary.md \
+  --ticket-summary-output assessment-ticket-summary.md
+```
+
+See [`docs/AUDITABLE_REPORTS_V1.md`](docs/AUDITABLE_REPORTS_V1.md) for invariants,
+redaction, Automation Details, Action inputs, migration and rollback.
 
 ![PreflightOps risk assessment results](docs/screenshots/risk-results.png)
 
@@ -162,6 +181,10 @@ auto-loads unambiguous structured Terraform plans and Kubernetes manifests.
 
 Structured inputs, policy packs, and the secrets-free observability inventory
 are documented in [`docs/POLICY_AND_EVIDENCE.md`](docs/POLICY_AND_EVIDENCE.md).
+Kubernetes limits, evidence invariants, migration and rollback are detailed in
+[`docs/KUBERNETES_MANIFESTS.md`](docs/KUBERNETES_MANIFESTS.md).
+Semantic plan contracts, confidence calibration and freshness are documented in
+[`docs/SEMANTIC_VALIDATION_V1.md`](docs/SEMANTIC_VALIDATION_V1.md).
 
 ### Governed policy and verified exceptions
 
@@ -358,6 +381,15 @@ An existing Change reference is fail-closed: PreflightOps never creates a
 replacement when that reference is missing. Every live write is read back and
 verified, while evidence attachments are deduplicated by semantic SHA-256.
 See [ServiceNow pre-change evidence integration](docs/SERVICENOW_INTEGRATION.md).
+The production target is documented separately in the
+[ServiceNow enterprise golden path](docs/SERVICENOW_ENTERPRISE_GOLDEN_PATH.md).
+Its v2 schemas and public Python adapter are implemented as an additive enterprise
+surface. V2 stays dry-run/offline by default and does not replace the current v1 CLI,
+Action or web connector. Production v2 writes require the Evidence Gateway, OAuth,
+unique delivery identity, atomic CAS, explicit confirmation and verified read-back;
+Basic Auth is excluded. See the
+[v2 runbook](docs/SERVICENOW_ENTERPRISE_RUNBOOK.md) and separate
+[sandbox procedure](docs/SERVICENOW_SANDBOX_VALIDATION.md).
 
 The protected reference workflow validates the request, renders a credential-free
 preview, and publishes only after the `servicenow-demo` GitHub Environment is
@@ -506,7 +538,8 @@ preflightops/
 ├── preflightops/               # Core package
 │   ├── risk_engine.py         # Rules, scoring, levels, recommendations
 │   ├── validators.py          # Rollback / monitoring / validation plan checks
-│   ├── scanners.py            # Terraform & Kubernetes keyword risk scanners
+│   ├── scanners.py            # Legacy Terraform and Kubernetes scanner entry points
+│   ├── terraform_plan.py      # Bounded structured Terraform Plan JSON parser
 │   ├── report.py              # Markdown & JSON report generators
 │   ├── sample_data.py         # Built-in low/high/critical scenarios
 │   └── cli.py                 # Command-line entry point (exit 1 on CRITICAL)
@@ -529,6 +562,27 @@ uv run pytest
 
 Run from the `preflightops/` directory. Tests live under `tests/`; all mandatory
 local commands are documented in [`docs/QUALITY_GATES.md`](docs/QUALITY_GATES.md).
+
+## Read-only Zabbix evidence provider
+
+The additive Python `ZabbixProvider` retrieves bounded host, trigger, maintenance,
+problem/event and sample-age evidence through Provider Contract v1. It is explicitly
+opt-in and does not enable network calls in the CLI or Action. The offline risk
+engine remains unchanged. See the [Zabbix runbook](docs/ZABBIX_PROVIDER_V1.md) and
+[architecture decision](docs/ADR_ZABBIX_PROVIDER_V1.md) for token roles, pinned HTTPS,
+supported versions, redaction, limits, sandbox validation and rollback.
+
+## Read-only GCP evidence provider
+
+The opt-in Python `GcpProvider` uses injected official ADC and bounded read-only
+APIs for an explicitly selected project, Monitoring resources, metric freshness
+and selected Asset Inventory metadata. It emits Provider Contract v1 facts,
+not CAB approvals. Missing permissions and incomplete responses cannot become
+PASS; resource existence does not establish coverage. Identity that cannot be
+independently attested remains UNKNOWN. Legacy CLI/Action outputs stay unchanged.
+See the [GCP runbook](docs/GCP_PROVIDER_V1.md) and
+[architecture decision](docs/ADR_GCP_PROVIDER_V1.md) for IAM, optional dependencies,
+authentication restrictions, cooperative deadlines, privacy and rollback.
 
 ## Public contracts and compatibility
 
@@ -579,7 +633,8 @@ metadata from GitHub using the run-scoped token; disable it with
 - Configurable / custom ticket templates (`--ticket-template`) — **available now**
 - Compact GitHub PR comments and changed-file scanner inference — **available now**
 - Static HTML dashboard export (`--html-output`) — **available now**
-- Live provider adapters layered on the offline observability evidence contract
+- Read-only Zabbix Python provider layered on the common evidence contract;
+  real-environment sandbox validation remains separate from offline tests
 - PagerDuty / Opsgenie incident-history connector
 - Policy-as-code approval workflows
 

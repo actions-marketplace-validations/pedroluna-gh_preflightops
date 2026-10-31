@@ -149,10 +149,13 @@ spec:
         ],
     )
     def test_supported_kinds(self, kind, rule):
-        assert rule in _ids(scan_kubernetes(f"kind: {kind}\nmetadata:\n  name: example"))
+        manifest = f"apiVersion: v1\nkind: {kind}\nmetadata:\n  name: example"
+        assert rule in _ids(scan_kubernetes(manifest))
 
     def test_load_balancer_service(self):
-        manifest = "kind: Service\nmetadata: {name: public}\nspec: {type: LoadBalancer}"
+        manifest = (
+            "apiVersion: v1\nkind: Service\nmetadata: {name: public}\nspec: {type: LoadBalancer}"
+        )
         assert "kubernetes-loadbalancer-exposure" in _ids(scan_kubernetes(manifest))
 
 
@@ -280,7 +283,7 @@ def test_cli_structured_inputs_end_to_end(tmp_path):
     change_doc = _change()
     change_doc["change"]["monitoring_plan"]["monitor_ids"] = ["api-errors"]
     change.write_text(yaml.safe_dump(change_doc), encoding="utf-8")
-    plan.write_text(json.dumps({"resource_changes": []}), encoding="utf-8")
+    plan.write_text(json.dumps({"format_version": "1.0", "resource_changes": []}), encoding="utf-8")
     monitors.write_text(
         yaml.safe_dump(
             {"monitors": [{"id": "api-errors", "provider": "grafana", "enabled": True}]}

@@ -7,6 +7,18 @@ the current file inputs and JSON report.
 
 ## Compatibility promise
 
+### Evidence Providers v1 (additive Python API)
+
+`ProviderEvidence`, `ProviderContractError`, and `parse_provider_evidence` define
+strict immutable observations. `ProviderAggregate` and
+`aggregate_provider_evidence` combine them deterministically.
+`EvidenceProvider`, `ProviderCapabilities`, `ProviderRequest`, `ProviderContext`,
+`ProviderExecutionError`, `ProviderRunner`, and `FakeProvider` define the explicit
+read-only lifecycle. `assess_risk_with_provider_evidence` returns both the unchanged
+legacy result and an additive assessment; it does not invoke external providers.
+See [provider contract and migration](EVIDENCE_PROVIDERS_V1.md) for freshness,
+credentials, conservative failure handling, cache scope and rollback boundaries.
+
 PreflightOps follows the rules in [`COMPATIBILITY.md`](COMPATIBILITY.md). In
 short: patch and minor releases may add optional fields, flags, inputs, outputs,
 or rules, but must not remove or reinterpret an existing public contract without
@@ -59,6 +71,7 @@ Authenticated evidence uses a non-breaking subcommand namespace:
 | `preflightops policy sign` | Sign the reviewed bundle from `PREFLIGHTOPS_POLICY_PRIVATE_KEY` |
 | `preflightops waiver sign` | Sign a complete scoped waiver from `PREFLIGHTOPS_WAIVER_PRIVATE_KEY` |
 | `preflightops waiver verify` | Verify scope, policy digest, dates, separation of duties and signature |
+| `preflightops report render` | Render a valid Assessment Contract v1 to one or more explicit, offline auditable output paths |
 
 Evidence verification exits `0` when verified, `3` when cryptographic or trust
 checks reject the envelope, and `2` for invalid arguments, files or keys.
@@ -76,7 +89,13 @@ The symbols exported by `preflightops.__all__` are public in Contract Set v1:
 `assess_risk`, `find_service`, `RISK_LEVELS`, `RECOMMENDATIONS`,
 `score_to_level`, `is_bad_rollback_plan`, `is_monitoring_plan_incomplete`,
 `is_validation_plan_valid`, `scan_terraform`, `scan_kubernetes`,
-`scan_terraform_json`, `load_policy_pack`, `validate_monitoring_evidence`,
+`scan_kubernetes_legacy`, `parse_kubernetes_manifests`, `KubernetesObject`,
+`KubernetesManifestLimits`, `KubernetesManifestError`,
+`DEFAULT_KUBERNETES_MANIFEST_LIMITS`,
+`scan_terraform_json`, `scan_terraform_plan`, `parse_terraform_plan_json`,
+`TerraformPlan`, `TerraformResourceChange`, `TerraformPlanLimits`,
+`TerraformPlanError`, `DEFAULT_TERRAFORM_PLAN_LIMITS`, `load_policy_pack`,
+`validate_monitoring_evidence`,
 `generate_markdown_report`, `generate_json_report`,
 `generate_github_comment`, `generate_html_report`, `classify_changed_files`,
 `load_changed_files`,
@@ -88,7 +107,20 @@ The symbols exported by `preflightops.__all__` are public in Contract Set v1:
 `AssessmentContractError`, `ControlObservation`, `HumanDecision`,
 `InputDigest`, `PolicyIdentity`, `TrustKernel`, `WaiverReference`,
 `adapt_legacy_assessment`, `serialize_assessment_v1`, and
-`validate_assessment_v1`.
+`validate_assessment_v1`, `SemanticEvidenceReference`,
+`SemanticValidationError`, `SemanticValidationPolicy`, `SemanticValidator`,
+`adapt_legacy_change_request`, `serialize_semantic_validation_v1`,
+`validate_semantic_validation_v1`, `AuditableReportConfig`,
+`AuditableReportError`, `build_auditable_report_v1`,
+`render_assessment_markdown_v1`, `render_pr_summary_v1`,
+`render_ticket_summary_v1`, `serialize_auditable_report_v1`, and
+`validate_auditable_report_v1`, `CredentialProvider`, `HttpRequest`,
+`HttpResponse`, `HttpTransport`, `NetworkPolicy`,
+`OAuthClientCredentialsProvider`, `RetryPolicy`,
+`ServiceNowEnterpriseAdapter`, `ServiceNowPlanV2`, `ServiceNowV2Error`,
+`UrllibTransport`, `build_servicenow_plan_v2`,
+`compare_servicenow_previews_v1_v2`, `load_servicenow_mapping_v2`,
+`system_resolver`, and `validate_servicenow_plan_v2`.
 
 `preflightops.__version__` is also public. It is sourced from
 `preflightops._version` and drives package metadata, CLI output, and reports.
@@ -103,17 +135,31 @@ The symbols exported by `preflightops.__all__` are public in Contract Set v1:
 - [`monitor-inventory-v1.schema.json`](../schemas/monitor-inventory-v1.schema.json)
 - [`servicenow-mapping-v1.schema.json`](../schemas/servicenow-mapping-v1.schema.json)
 - [`servicenow-evidence-v1.schema.json`](../schemas/servicenow-evidence-v1.schema.json)
+- [`servicenow-mapping-v2.schema.json`](../schemas/servicenow-mapping-v2.schema.json)
+- [`servicenow-adapter-request-v2.schema.json`](../schemas/servicenow-adapter-request-v2.schema.json)
+- [`servicenow-adapter-plan-v2.schema.json`](../schemas/servicenow-adapter-plan-v2.schema.json)
+- [`servicenow-adapter-result-v2.schema.json`](../schemas/servicenow-adapter-result-v2.schema.json)
+- [`servicenow-gateway-capability-v1.schema.json`](../schemas/servicenow-gateway-capability-v1.schema.json)
 - [`evidence-statement-v2.schema.json`](../schemas/evidence-statement-v2.schema.json)
 - [`evidence-dsse-v1.schema.json`](../schemas/evidence-dsse-v1.schema.json)
 - [`policy-bundle-v2.schema.json`](../schemas/policy-bundle-v2.schema.json)
 - [`waiver-contract-v1.schema.json`](../schemas/waiver-contract-v1.schema.json)
 - [`assessment-contract-v1.schema.json`](../schemas/assessment-contract-v1.schema.json)
+- [`semantic-change-controls-v1.schema.json`](../schemas/semantic-change-controls-v1.schema.json)
+- [`semantic-validation-v1.schema.json`](../schemas/semantic-validation-v1.schema.json)
+- [`assessment-report-v1.schema.json`](../schemas/assessment-report-v1.schema.json)
 
 Legacy schemas intentionally allow additional properties so existing
 organization-specific metadata remains valid. Assessment Contract v1 is strict
 and rejects unknown fields because its integrity digest and audit semantics must
 not vary by consumer. Fields documented as recommended rather than required are
 not promoted to requirements in legacy v1 input schemas.
+
+The ServiceNow v2 schemas and public Python API implement the enterprise golden
+path. Adoption remains explicit and has no implicit fallback to the v1 Table
+API connector. The CLI and Action retain their compatible v1 surface while v2
+is introduced as an additive API; live v2 writes are possible only through the
+Evidence Gateway profile.
 
 ## GitHub Action
 
@@ -124,6 +170,16 @@ semantics.
 
 Structured Terraform JSON, policy packs, and monitor inventories are optional
 Action inputs. They remain offline and add no credential requirements.
+
+The `k8s` input uses the bounded structural contract documented in
+[`KUBERNETES_MANIFESTS.md`](KUBERNETES_MANIFESTS.md). Invalid or incomplete
+manifests exit `2`; keyword matching is available only from the Python
+`scan_kubernetes_legacy` compatibility adapter and is never a CLI or Action
+fallback.
+
+Terraform JSON files follow the bounded and fail-closed contract in
+[`TERRAFORM_PLAN_JSON.md`](TERRAFORM_PLAN_JSON.md). The text scanner remains a
+deprecated compatibility API and is never an automatic fallback for JSON errors.
 
 Policy Bundle v2 adds `policy-public-key`, `waiver`, and `waiver-public-key` as
 optional public-file inputs. Private policy/waiver signing keys are never
@@ -143,6 +199,12 @@ Optional authenticated-evidence outputs are `evidence-v2-path` and
 `evidence-v1-path`. The Action never accepts a private key as an input; an
 explicit v2 output requires `PREFLIGHTOPS_EVIDENCE_PRIVATE_KEY` in the protected
 step environment.
+
+Optional Assessment Contract inputs/outputs are `assessment-contract`,
+`assessment-report-json-output`, `assessment-report-markdown-output`,
+`assessment-pr-summary-output`, `assessment-ticket-summary-output`, and their
+corresponding path outputs. They are additive, require explicit paths, remain
+offline, and do not publish comments or tickets.
 
 The workflow in `.github/workflows/preflightops.yml` belongs to this source
 repository and is a manually dispatched smoke/demo workflow. A consuming
@@ -180,6 +242,15 @@ Assessment Contract v1 and its Trust Kernel are also offline and additive. See
 [`ASSESSMENT_CONTRACT_V1.md`](ASSESSMENT_CONTRACT_V1.md) for deterministic
 identity, risk/confidence separation, privacy, migration, and rollback.
 
+Semantic Validation Contract v1 is an additive offline layer for structured
+rollback, monitoring, and validation plans. It preserves every legacy validator
+and output. See [`SEMANTIC_VALIDATION_V1.md`](SEMANTIC_VALIDATION_V1.md) for
+status precedence, confidence calibration, freshness, migration, and rollback.
+
+Assessment Report v1 is the additive canonical and human-readable output surface
+for Assessment Contract v1. See
+[`AUDITABLE_REPORTS_V1.md`](AUDITABLE_REPORTS_V1.md) for determinism, redaction,
+length limits, CLI/Action migration and rollback.
+
 Policy signing, diff/simulation, waiver verification, expiry and rollback are
 defined in [`POLICY_GOVERNANCE_V2.md`](POLICY_GOVERNANCE_V2.md).
-

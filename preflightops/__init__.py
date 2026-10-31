@@ -14,6 +14,16 @@ from .assessment import (
     serialize_assessment_v1,
     validate_assessment_v1,
 )
+from .auditable_report import (
+    AuditableReportConfig,
+    AuditableReportError,
+    build_auditable_report_v1,
+    render_assessment_markdown_v1,
+    render_pr_summary_v1,
+    render_ticket_summary_v1,
+    serialize_auditable_report_v1,
+    validate_auditable_report_v1,
+)
 from .changed_files import classify_changed_files, load_changed_files
 from .evidence import (
     EvidenceError,
@@ -31,8 +41,27 @@ from .integrations import (
     push_to_servicenow,
     validate_servicenow_instance_url,
 )
+from .kubernetes_manifest import (
+    DEFAULT_KUBERNETES_MANIFEST_LIMITS,
+    KubernetesManifestError,
+    KubernetesManifestLimits,
+    KubernetesObject,
+    parse_kubernetes_manifests,
+    scan_kubernetes_legacy,
+)
 from .monitoring import validate_monitoring_evidence
 from .policy import load_policy_pack
+from .provider_aggregation import ProviderAggregate, aggregate_provider_evidence
+from .provider_contract import ProviderContractError, ProviderEvidence, parse_provider_evidence
+from .provider_runtime import (
+    EvidenceProvider,
+    FakeProvider,
+    ProviderCapabilities,
+    ProviderContext,
+    ProviderExecutionError,
+    ProviderRequest,
+    ProviderRunner,
+)
 from .report import (
     generate_github_comment,
     generate_html_report,
@@ -43,10 +72,47 @@ from .risk_engine import (
     RECOMMENDATIONS,
     RISK_LEVELS,
     assess_risk,
+    assess_risk_with_provider_evidence,
     find_service,
     score_to_level,
 )
 from .scanners import scan_kubernetes, scan_terraform, scan_terraform_json
+from .semantic_validation import (
+    SemanticEvidenceReference,
+    SemanticValidationError,
+    SemanticValidationPolicy,
+    SemanticValidator,
+    adapt_legacy_change_request,
+    serialize_semantic_validation_v1,
+    validate_semantic_validation_v1,
+)
+from .servicenow_enterprise import (
+    CredentialProvider,
+    HttpRequest,
+    HttpResponse,
+    HttpTransport,
+    NetworkPolicy,
+    OAuthClientCredentialsProvider,
+    RetryPolicy,
+    ServiceNowEnterpriseAdapter,
+    ServiceNowPlanV2,
+    ServiceNowV2Error,
+    UrllibTransport,
+    build_servicenow_plan_v2,
+    compare_servicenow_previews_v1_v2,
+    load_servicenow_mapping_v2,
+    system_resolver,
+    validate_servicenow_plan_v2,
+)
+from .terraform_plan import (
+    DEFAULT_TERRAFORM_PLAN_LIMITS,
+    TerraformPlan,
+    TerraformPlanError,
+    TerraformPlanLimits,
+    TerraformResourceChange,
+    parse_terraform_plan_json,
+    scan_terraform_plan,
+)
 from .ticket import generate_ticket_markdown
 from .validators import (
     is_bad_rollback_plan,
@@ -55,6 +121,19 @@ from .validators import (
 )
 
 __all__ = [
+    "ProviderContractError",
+    "ProviderEvidence",
+    "parse_provider_evidence",
+    "ProviderAggregate",
+    "aggregate_provider_evidence",
+    "EvidenceProvider",
+    "FakeProvider",
+    "ProviderCapabilities",
+    "ProviderContext",
+    "ProviderExecutionError",
+    "ProviderRequest",
+    "ProviderRunner",
+    "assess_risk_with_provider_evidence",
     "AssessmentContext",
     "AssessmentContractError",
     "ControlObservation",
@@ -66,6 +145,14 @@ __all__ = [
     "adapt_legacy_assessment",
     "serialize_assessment_v1",
     "validate_assessment_v1",
+    "AuditableReportConfig",
+    "AuditableReportError",
+    "build_auditable_report_v1",
+    "render_assessment_markdown_v1",
+    "render_pr_summary_v1",
+    "render_ticket_summary_v1",
+    "serialize_auditable_report_v1",
+    "validate_auditable_report_v1",
     "assess_risk",
     "find_service",
     "RISK_LEVELS",
@@ -76,7 +163,20 @@ __all__ = [
     "is_validation_plan_valid",
     "scan_terraform",
     "scan_terraform_json",
+    "scan_terraform_plan",
+    "parse_terraform_plan_json",
+    "TerraformPlan",
+    "TerraformPlanError",
+    "TerraformPlanLimits",
+    "TerraformResourceChange",
+    "DEFAULT_TERRAFORM_PLAN_LIMITS",
     "scan_kubernetes",
+    "scan_kubernetes_legacy",
+    "parse_kubernetes_manifests",
+    "KubernetesManifestError",
+    "KubernetesManifestLimits",
+    "KubernetesObject",
+    "DEFAULT_KUBERNETES_MANIFEST_LIMITS",
     "load_policy_pack",
     "validate_monitoring_evidence",
     "generate_markdown_report",
@@ -98,4 +198,27 @@ __all__ = [
     "build_statement_v2",
     "generate_evidence_v2",
     "verify_evidence_v2",
+    "SemanticEvidenceReference",
+    "SemanticValidationError",
+    "SemanticValidationPolicy",
+    "SemanticValidator",
+    "adapt_legacy_change_request",
+    "serialize_semantic_validation_v1",
+    "validate_semantic_validation_v1",
+    "CredentialProvider",
+    "HttpRequest",
+    "HttpResponse",
+    "HttpTransport",
+    "NetworkPolicy",
+    "OAuthClientCredentialsProvider",
+    "RetryPolicy",
+    "ServiceNowEnterpriseAdapter",
+    "ServiceNowPlanV2",
+    "ServiceNowV2Error",
+    "UrllibTransport",
+    "build_servicenow_plan_v2",
+    "compare_servicenow_previews_v1_v2",
+    "load_servicenow_mapping_v2",
+    "system_resolver",
+    "validate_servicenow_plan_v2",
 ]

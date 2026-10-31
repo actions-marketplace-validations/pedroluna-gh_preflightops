@@ -7,8 +7,11 @@ into a single 0-100 risk score with a level, recommendation, triggered rules,
 and a list of missing operational controls.
 """
 
+from .assessment import AssessmentContext, adapt_legacy_assessment
+from .governance_failure import evaluate_failure_modes
 from .monitoring import validate_monitoring_evidence
 from .policy import load_policy_pack, resolve_policy
+from .provider_aggregation import ProviderAggregate
 from .scanners import scan_kubernetes, scan_terraform, scan_terraform_json
 from .validators import (
     is_bad_rollback_plan,
@@ -17,6 +20,50 @@ from .validators import (
 )
 
 MAX_SCORE = 100
+
+
+def assess_risk_with_provider_evidence(
+    services: dict,
+    change_doc: dict,
+    *,
+    provider_evidence: ProviderAggregate,
+    context: AssessmentContext,
+    input_digests: dict[str, str],
+    change_id: str,
+    terraform_text: str = "",
+    k8s_text: str = "",
+    terraform_json=None,
+    policy=None,
+    monitor_inventory=None,
+) -> dict:
+    """Return legacy risk plus an additive assessment bound to provider evidence.
+
+    No provider is invoked here. The engine consumes only validated contracts;
+    callers collect them separately. Provider confidence never changes risk points.
+    """
+    provider_evidence.__post_init__()
+    if "provider-evidence" in input_digests:
+        raise ValueError("provider-evidence input digest is reserved.")
+    legacy = assess_risk(
+        services,
+        change_doc,
+        terraform_text,
+        k8s_text,
+        terraform_json=terraform_json,
+        policy=policy,
+        monitor_inventory=monitor_inventory,
+    )
+    assessment = adapt_legacy_assessment(
+        legacy,
+        change_id=change_id,
+        timestamp=provider_evidence.evaluated_at,
+        context=context,
+        input_digests={**input_digests, "provider-evidence": provider_evidence.digest},
+        additional_controls=provider_evidence.controls(),
+        confidence_cap=provider_evidence.confidence_cap,
+    )
+    return {"legacy": legacy, "assessment": assessment}
+
 
 # Categories used to group triggered findings by where they came from.
 SOURCE_SERVICE_CONTROLS = "Service Controls"
@@ -319,7 +366,7 @@ def assess_risk(
 
     business_impact = service.get("business_impact") or ""
 
-    return {
+    result = {
         "service": service_name,
         "environment": environment,
         "change_type": change_type,
@@ -356,3 +403,20 @@ def assess_risk(
             "automatic_approval": False,
         },
     }
+    # V1 output and exit semantics remain unchanged. A governed V2 assessment
+    # explicitly distinguishes absent required inventory from evidence findings.
+    if policy and policy.get("api_version") == "preflightops.dev/policy/v2":
+        result["decision_record"]["evaluated_at"] = policy.get("evaluated_at")
+        monitoring = active_policy["monitoring"]
+        monitoring_plan = change.get("monitoring_plan")
+        referenced = (
+            monitoring_plan.get("monitor_ids", []) if isinstance(monitoring_plan, dict) else []
+        )
+        required = bool(
+            monitoring["minimum_enabled_monitors"] or monitoring["required_providers"] or referenced
+        )
+        failures = ["evidence_unavailable"] if required and monitor_inventory is None else []
+        result["decision_record"]["failure_handling"] = evaluate_failure_modes(
+            active_policy["failure_modes"], failures
+        )
+    return result

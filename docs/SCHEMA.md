@@ -1,5 +1,11 @@
 # PreflightOps Input Schema
 
+The additive Evidence Providers v1 Python API uses
+[`provider-evidence-v1.schema.json`](../schemas/provider-evidence-v1.schema.json).
+JSON Schema validation is structural; callers must also use
+`parse_provider_evidence` for semantic timestamp, privacy and status invariants.
+See [Evidence Providers v1](EVIDENCE_PROVIDERS_V1.md). Existing CLI inputs are unchanged.
+
 PreflightOps uses two required YAML files:
 
 1. `services.yaml` — describes the service catalog.
@@ -170,3 +176,49 @@ validation_plan:
   - Confirm p95 latency remains below 500ms
   - Confirm no new critical alerts fired
 ```
+
+---
+
+## Structured semantic controls v1
+
+The legacy fields above remain accepted unchanged. Consumers that need
+deterministic semantic sufficiency, evidence confidence, and expiry can adopt the
+strict additive schema
+[`semantic-change-controls-v1.schema.json`](../schemas/semantic-change-controls-v1.schema.json).
+It requires explicit applicability, owner, duration, success criteria,
+observable steps, and plan-specific action/trigger or dashboard/alert references.
+
+The content-free result follows
+[`semantic-validation-v1.schema.json`](../schemas/semantic-validation-v1.schema.json).
+See [`SEMANTIC_VALIDATION_V1.md`](SEMANTIC_VALIDATION_V1.md) for the status model,
+confidence formula, privacy boundary, migration, and rollback.
+
+---
+
+## Assessment Report v1
+
+[`assessment-report-v1.schema.json`](../schemas/assessment-report-v1.schema.json)
+defines the strict canonical output derived from Assessment Contract v1. It contains
+audit metadata, separated decision concepts, all control states, freshness,
+content-free provenance, next actions, rendering limits and integrity. See
+[`AUDITABLE_REPORTS_V1.md`](AUDITABLE_REPORTS_V1.md).
+
+---
+
+## ServiceNow enterprise adapter v2
+
+The strict design schemas
+[`servicenow-mapping-v2.schema.json`](../schemas/servicenow-mapping-v2.schema.json),
+[`servicenow-adapter-request-v2.schema.json`](../schemas/servicenow-adapter-request-v2.schema.json),
+and
+[`servicenow-adapter-result-v2.schema.json`](../schemas/servicenow-adapter-result-v2.schema.json),
+plus the strict
+[`servicenow-adapter-plan-v2.schema.json`](../schemas/servicenow-adapter-plan-v2.schema.json)
+and
+[`servicenow-gateway-capability-v1.schema.json`](../schemas/servicenow-gateway-capability-v1.schema.json),
+define the implemented enterprise boundary. They keep enrich-existing
+separate from model-authorized draft creation and reject live writes without the
+production Evidence Gateway profile. The public Python API implements plan validation,
+execution and reconciliation; existing v1 runtime surfaces remain unchanged.
+
+See [`SERVICENOW_ENTERPRISE_GOLDEN_PATH.md`](SERVICENOW_ENTERPRISE_GOLDEN_PATH.md).

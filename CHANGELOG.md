@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Release engineering gates for independent reproducible builds, canonical
+  source archives, exact offline bundle checksums and clean installed-wheel
+  LOW/CRITICAL report contracts. Security exception lifecycle validation and
+  explicit support/EOL, approval and rollback guidance; no scanner bypasses.
+
+- Assessment Report v1 with canonical identity/integrity, complete audit metadata,
+  explicit PASS/FAIL/UNKNOWN/ERROR categories, freshness/provenance, bounded
+  next actions, versioned redaction and configurable Automation Details.
+- Deterministic full Markdown, compact PR and ticket summaries plus an offline
+  `report render` CLI and additive Action inputs that require explicit output paths;
+  all legacy reports remain available.
+
+- Semantic Validation Contract v1 for structured rollback, monitoring, and
+  validation plans, with explicit PASS/FAIL/UNKNOWN/ERROR/N/A states,
+  explainable confidence components, deterministic freshness/expiry, canonical
+  identities, strict schemas, privacy-safe evidence metadata, and an additive
+  Change Request v1 adapter.
+
+- Bounded Terraform Plan JSON 1.x parser with typed fail-closed errors,
+  resource/action models, sensitive and unknown value masking, deterministic
+  multi-cloud findings, precision fixtures, migration guidance and rollback.
+- Bounded, deterministic Kubernetes multi-document parser with strict object
+  identity, per-container and per-field evidence, Secret payload sanitization,
+  defensive YAML limits and no parse-error keyword fallback.
+- Structural workload, exposure, strategy and PodDisruptionBudget rules plus an
+  explicit `scan_kubernetes_legacy` migration adapter that preserves historical
+  ids, scores, severities and result shape.
+
 - Deterministic Assessment Contract v1 and offline Trust Kernel with immutable
   models, strict validation, canonical serialization, reproducible IDs/hashes,
   independent risk/confidence scoring, and an explicit human-decision boundary.
@@ -211,4 +239,3 @@ Initial public release.
 [0.3.0]: https://github.com/pedroluna-gh/preflightops/compare/v0.1.2...v0.3.0
 [0.1.2]: https://github.com/pedroluna-gh/preflightops/compare/v0.1.1...v0.1.2
 [0.1.0]: https://github.com/pedroluna-gh/preflightops/releases/tag/v0.1.0
-

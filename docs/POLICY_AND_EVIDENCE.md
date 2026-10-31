@@ -14,19 +14,29 @@ preflightops --services services.yaml --change change.yaml \
   --terraform-json tfplan.json --output report.md
 ```
 
-The parser evaluates each `resource_changes` entry, its address/type, lifecycle
-actions, and post-change attributes. It distinguishes replacement from an
-irreversible destroy and reports resource-level evidence for IAM, firewall,
-database, public exposure, DNS, and encryption-key changes. Invalid JSON fails
-the assessment with exit code 2.
+The parser validates Terraform JSON format 1.x and evaluates each
+`resource_changes` entry, its address/type/provider, ordered lifecycle actions,
+and allowlisted post-change predicates. It distinguishes both replacement orders
+from an irreversible destroy and reports deterministic resource-level evidence
+for IAM, firewall, database, public exposure, DNS, and encryption-key changes.
+Sensitive and unknown leaves are removed before rule evaluation. Invalid,
+oversized, excessively deep, errored or semantically unknown plans fail the
+assessment with exit code 2 and never fall back to text. Full limits, migration
+and evidence fields are documented in
+[`TERRAFORM_PLAN_JSON.md`](TERRAFORM_PLAN_JSON.md).
 
 ## Kubernetes objects
 
 `--k8s` parses multi-document Kubernetes YAML and `List` objects. Each workload
 and each container is evaluated independently for probes and resource
 requests/limits. Service LoadBalancers, Ingress, Secrets, NetworkPolicies,
-StatefulSets, and zero replicas produce explainable resource-level findings.
-Unstructured historical snippets retain the legacy keyword fallback.
+StatefulSets, DaemonSets, Jobs/CronJobs, PodDisruptionBudgets, dangerous pod
+settings, and zero replicas produce explainable object/field-level findings.
+Invalid or incomplete YAML fails closed with exit code 2 and never activates
+text matching. Secret payloads are removed before rules execute. Limits,
+invariants, migration, the explicit `scan_kubernetes_legacy` adapter and
+rollback are documented in
+[`KUBERNETES_MANIFESTS.md`](KUBERNETES_MANIFESTS.md).
 
 ## Policy packs
 

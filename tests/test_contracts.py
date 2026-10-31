@@ -26,6 +26,7 @@ def _schema(name):
 def test_assessment_golden_contract_forces_lf_line_endings():
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
     assert "tests/fixtures/assessment/*.golden.json text eol=lf" in attributes
+    assert "tests/fixtures/reports/*.golden.json text eol=lf" in attributes
 
 
 @pytest.mark.parametrize(
@@ -39,11 +40,20 @@ def test_assessment_golden_contract_forces_lf_line_endings():
         "monitor-inventory-v1.schema.json",
         "servicenow-mapping-v1.schema.json",
         "servicenow-evidence-v1.schema.json",
+        "servicenow-mapping-v2.schema.json",
+        "servicenow-adapter-request-v2.schema.json",
+        "servicenow-adapter-plan-v2.schema.json",
+        "servicenow-adapter-result-v2.schema.json",
+        "servicenow-gateway-capability-v1.schema.json",
         "evidence-statement-v2.schema.json",
         "evidence-dsse-v1.schema.json",
         "policy-bundle-v2.schema.json",
         "waiver-contract-v1.schema.json",
         "assessment-contract-v1.schema.json",
+        "semantic-change-controls-v1.schema.json",
+        "semantic-validation-v1.schema.json",
+        "assessment-report-v1.schema.json",
+        "provider-evidence-v1.schema.json",
     ],
 )
 def test_schemas_are_valid_draft_2020_12(name):
